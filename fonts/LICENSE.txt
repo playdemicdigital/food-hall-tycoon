@@ -1,0 +1,4 @@
+Fonts bundled with this game, both under the SIL Open Font License 1.1 (https://openfontlicense.org):
+
+Bungee — Copyright 2023 The Bungee Project Authors (https://github.com/djrrb/Bungee)
+Barlow Semi Condensed — Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow)

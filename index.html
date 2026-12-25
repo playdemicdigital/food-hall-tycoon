@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Food Hall Tycoon</title>
+<meta name="claude:search" content="Food Hall Tycoon is a 3D restaurant management game seen from a top-down camera. You open food shops, buy counters, hire and train chefs, and serve customers who walk in, queue, pay, eat and tip, then spend the money on more shops and upgrades. It has a low-poly diner look with a teal checker floor and paper-ticket buttons. An idle tycoon and food court sim whose models can be swapped for your own GLB files.">
+<meta name="description" content="Open shops, buy counters, hire chefs and grow a food hall. A 3D top-down tycoon game.">
+<meta name="theme-color" content="#1d1a16">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Food Hall">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<style>
+/* Diner condiments on a menu board. One visual world, so one theme.
+   Layout: the 3D hall fills the screen; the HUD is paper order tickets pinned over it. */
+:root {
+  --ink: #1d1a16;
+  --paper: #fff6e4;
+  --paper-dim: #efe3c8;
+  --ketchup: #e5362b;
+  --mustard: #ffc52e;
+  --pickle: #23874a;
+  --fade: #6f6657;
+  --display: 'Bungee', 'Arial Black', Impact, sans-serif;
+  --body: 'Barlow Semi Condensed', 'Arial Narrow', 'Helvetica Neue', Arial, sans-serif;
+  --tabs-h: calc(58px + env(safe-area-inset-bottom));
+  --hud-w: 560px;
+  color-scheme: light;
+}
+@font-face { font-family: 'Bungee'; src: url('fonts/bungee-400.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Barlow Semi Condensed'; src: url('fonts/barlow-semi-condensed-500.woff2') format('woff2'); font-weight: 500; font-display: swap; }
+@font-face { font-family: 'Barlow Semi Condensed'; src: url('fonts/barlow-semi-condensed-600.woff2') format('woff2'); font-weight: 600; font-display: swap; }
+@font-face { font-family: 'Barlow Semi Condensed'; src: url('fonts/barlow-semi-condensed-700.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; overflow: hidden; overscroll-behavior: none; }
+body {
+  background: #22333a; color: var(--ink);
+  font: 500 16px/1.3 var(--body);
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+button { font: inherit; color: inherit; cursor: pointer; margin: 0; }
+button:focus-visible, summary:focus-visible { outline: 3px solid var(--mustard); outline-offset: 2px; }
+#app { position: fixed; inset: 0; overflow: hidden; }
+#scene { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+#tags, #pops { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="app">
+  <canvas id="scene" aria-label="The food hall, seen from above"></canvas>
+  <div id="tags"></div>
+  <div id="pops" aria-hidden="true"></div>
+
+  <style>
+  #hud-top {
+    position: absolute; left: 0; right: 0; top: 0; margin: 0 auto; max-width: var(--hud-w);
+    padding: max(10px, env(safe-area-inset-top)) 12px 0; display: grid; gap: 8px; pointer-events: none;
+  }
+  #hud-top > * { pointer-events: auto; }
+  #top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+  .cash {
+    display: flex; align-items: center; gap: 9px; min-height: 50px; padding: 6px 14px 6px 8px;
+    border-radius: 14px; background: var(--ink); color: var(--paper); box-shadow: 0 3px 0 rgba(0, 0, 0, .35);
+  }
+  .coin {
+    display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%;
+    background: var(--mustard); color: var(--ink); font: 400 17px/1 var(--display); box-shadow: inset 0 -3px 0 #d79c0f;
+  }
+  .cash-text { display: grid; gap: 2px; }
+  #money { font: 400 22px/1 var(--display); color: var(--mustard); font-variant-numeric: tabular-nums; letter-spacing: .01em; }
+  #rate { font-size: 13px; font-weight: 600; line-height: 1; color: #d8cdb6; }
+  .icon-btn {
+    display: grid; place-items: center; width: 46px; height: 46px; padding: 0; border: 0; border-radius: 14px;
+    background: var(--ink); color: var(--paper); box-shadow: 0 3px 0 rgba(0, 0, 0, .35);
+  }
+  .icon-btn.light { background: transparent; color: var(--ink); box-shadow: none; }
+  .icon-btn svg, #tabs svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+  .goal {
+    display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; width: 100%;
+    padding: 0 10px 0 0; min-height: 48px; border: 2px solid var(--ink); border-radius: 10px;
+    background: var(--paper); box-shadow: 0 3px 0 var(--ink); text-align: left;
+  }
+  .goal-stub {
+    align-self: stretch; display: grid; place-items: center; padding: 0 9px; border-right: 2px dashed var(--ink);
+    font: 400 10px/1 var(--display); color: var(--ketchup); letter-spacing: .05em;
+  }
+  .goal-body { display: grid; gap: 5px; padding: 7px 0; min-width: 0; }
+  #goal-text { font-weight: 700; font-size: 15.5px; line-height: 1.15; }
+  .goal-bar { height: 5px; border-radius: 3px; background: rgba(29, 26, 22, .16); overflow: hidden; }
+  .goal-bar i { display: block; height: 100%; width: 0; background: var(--pickle); transition: width .3s; }
+  .goal-reward { font: 400 13px/1 var(--display); padding: 7px 8px; border-radius: 8px; background: var(--ink); color: var(--mustard); }
+  .goal.done { background: var(--mustard); animation: ring 1.1s ease-in-out infinite; }
+  .goal.done .goal-reward { background: var(--pickle); color: #fff; }
+  .goal.all { grid-template-columns: auto 1fr; }
+  .goal.all .goal-reward, .goal.all .goal-bar { display: none; }
+  @keyframes ring { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+  </style>
+  <div id="hud-top">
+    <header id="top">
+      <div class="cash">
+        <span class="coin" aria-hidden="true">$</span>
+        <div class="cash-text"><output id="money" aria-label="Money">$50</output><span id="rate">Hire a chef to open</span></div>
+      </div>
+      <button class="icon-btn" id="open-settings" type="button" aria-label="Settings">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h9M19 6h1M4 12h2M12 12h8M4 18h7M17 18h3"/><circle cx="16" cy="6" r="2.2"/><circle cx="9" cy="12" r="2.2"/><circle cx="14" cy="18" r="2.2"/></svg>
+      </button>
+    </header>
+    <button id="goal" class="goal" type="button">
+      <span class="goal-stub">Goal</span>
+      <span class="goal-body"><span id="goal-text">Hire a chef for the Burger Bar</span><span class="goal-bar"><i id="goal-fill"></i></span></span>
+      <span class="goal-reward" id="goal-reward">+$30</span>
+    </button>
+  </div>
+
+  <style>
+  .tag { position: absolute; left: 0; top: 0; padding: 0 0 10px; border: 0; background: none; pointer-events: auto; will-change: transform; }
+  .tag-in {
+    position: relative; display: grid; justify-items: center; gap: 2px; padding: 5px 9px 6px; white-space: nowrap;
+    border: 2px solid var(--ink); border-radius: 10px; background: var(--paper); box-shadow: 0 3px 0 var(--ink);
+  }
+  .tag-in::after {
+    content: ''; position: absolute; left: 50%; bottom: -8px; width: 10px; height: 10px; background: var(--paper);
+    border-right: 2px solid var(--ink); border-bottom: 2px solid var(--ink); transform: translateX(-50%) rotate(45deg);
+  }
+  .tag small { font: 700 11px/1 var(--body); letter-spacing: .07em; text-transform: uppercase; }
+  .tag b { font: 400 15px/1 var(--display); color: var(--fade); }
+  .tag.can b { color: var(--pickle); }
+  .tag.can .tag-in { animation: hop 1.5s ease-in-out infinite; }
+  .tag:not(.can) .tag-in { background: var(--paper-dim); }
+  .tag:not(.can) .tag-in::after { background: var(--paper-dim); }
+  .tag.no .tag-in, .buy.no { animation: shake .3s linear; }
+  @keyframes hop { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+  @keyframes shake { 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+
+  .pop {
+    position: absolute; left: 0; top: 0; font: 400 16px/1 var(--display); color: var(--mustard);
+    text-shadow: 0 2px 0 var(--ink), 2px 0 0 var(--ink), -2px 0 0 var(--ink), 0 -2px 0 var(--ink); animation: rise .95s ease-out forwards;
+  }
+  .pop.tip { color: #a6ea86; font-size: 13px; }
+  @keyframes rise { from { opacity: 1; margin-top: 0; } 70% { opacity: 1; } to { opacity: 0; margin-top: -46px; } }
+
+  .rush {
+    position: absolute; right: 12px; bottom: calc(var(--tabs-h) + 14px); width: 76px; height: 76px; padding: 0;
+    display: grid; place-content: center; justify-items: center; gap: 3px; border: 3px solid var(--ink); border-radius: 50%;
+    background: var(--ketchup); color: #fff; box-shadow: 0 4px 0 var(--ink);
+  }
+  .rush b { font: 400 15px/1 var(--display); }
+  .rush span { font-size: 12.5px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+  .rush.cooling { background: #5d6468; color: #e7e2d6; }
+  .rush.on { background: var(--mustard); color: var(--ink); animation: ring .5s ease-in-out infinite; }
+  .rush:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--ink); }
+  </style>
+  <button id="rush" class="rush" type="button"><b>Rush</b><span id="rush-sub">Ready</span></button>
+
+  <style>
+  .sheet {
+    position: absolute; left: 0; right: 0; bottom: var(--tabs-h); margin: 0 auto; max-width: var(--hud-w);
+    max-height: min(58%, 540px); display: flex; flex-direction: column; background: var(--paper);
+    filter: drop-shadow(0 -4px 0 rgba(0, 0, 0, .28));
+  }
+  .sheet[hidden] { display: none; }
+  .sheet::before { /* torn receipt edge */
+    content: ''; position: absolute; left: 0; right: 0; top: -9px; height: 10px;
+    background:
+      linear-gradient(135deg, transparent 50%, var(--paper) 50%) 0 0 / 14px 10px repeat-x,
+      linear-gradient(225deg, transparent 50%, var(--paper) 50%) 0 0 / 14px 10px repeat-x;
+  }
+  .sheet-head { display: flex; align-items: center; justify-content: space-between; padding: 6px 6px 4px 16px; border-bottom: 2px solid var(--ink); }
+  .sheet-head h2 { margin: 0; font: 400 19px/1 var(--display); letter-spacing: .02em; }
+  .sheet-body { overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 4px 16px 20px; }
+
+  .card { padding: 12px 0 4px; border-bottom: 2px solid var(--ink); }
+  .card:last-child { border-bottom: 0; }
+  .card > header { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding-left: 12px; border-left: 8px solid var(--c, var(--ink)); }
+  .card h3 { margin: 0; font: 400 16px/1.1 var(--display); }
+  .card > header span { font-size: 14px; font-weight: 600; color: var(--fade); font-variant-numeric: tabular-nums; }
+  .card.flash { animation: flash .9s ease-out; }
+  @keyframes flash { from { background: var(--mustard); } to { background: transparent; } }
+  .row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px dashed rgba(29, 26, 22, .35); }
+  .row:last-child { border-bottom: 0; }
+  .row-text { display: grid; gap: 2px; min-width: 0; }
+  .row-text b { font-weight: 700; font-size: 16.5px; line-height: 1.15; }
+  .row-text span { font-size: 14.5px; line-height: 1.2; color: var(--fade); font-variant-numeric: tabular-nums; }
+  .buy {
+    display: grid; place-items: center; min-width: 92px; min-height: 46px; padding: 0 10px; border: 2px solid var(--ink); border-radius: 10px;
+    background: #d9cdb2; color: #5b5346; font: 400 15px/1 var(--display); font-variant-numeric: tabular-nums; box-shadow: 0 3px 0 var(--ink);
+  }
+  .buy.can { background: var(--pickle); color: #fff; }
+  button.buy:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--ink); }
+  .buy.max { background: transparent; border-style: dashed; box-shadow: none; color: var(--fade); font-size: 12px; }
+  .buy.big { width: 100%; min-height: 54px; font-size: 18px; }
+  .buy.warn { background: var(--ketchup); color: #fff; }
+
+  .note { margin: 12px 0 0; font-size: 15px; line-height: 1.35; max-width: 60ch; }
+  .note + .note { margin-top: 8px; }
+  .group-title { margin: 18px 0 0; padding-bottom: 6px; border-bottom: 2px solid var(--ink); font: 400 13px/1 var(--display); color: var(--ketchup); letter-spacing: .04em; }
+  .slot { padding: 12px 0; border-bottom: 1px dashed rgba(29, 26, 22, .35); display: grid; gap: 9px; }
+  .slot .row-text span { overflow-wrap: anywhere; }
+  .slot-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+  .ghost { min-height: 44px; padding: 0 14px; border: 2px solid var(--ink); border-radius: 10px; background: transparent; font-weight: 700; font-size: 15px; }
+  .ghost:active { background: var(--paper-dim); }
+  .ghost.solid { background: var(--ink); color: var(--paper); }
+  details summary { min-height: 36px; display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 14.5px; color: var(--fade); cursor: pointer; list-style: none; }
+  details summary::-webkit-details-marker { display: none; }
+  details summary::before { content: '+'; display: grid; place-items: center; width: 20px; height: 20px; border: 2px solid currentColor; border-radius: 6px; font-size: 15px; line-height: 1; }
+  details[open] summary::before { content: '\2212'; }
+  details p { margin: 4px 0 10px; font-size: 14.5px; line-height: 1.35; -webkit-user-select: text; user-select: text; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; margin: 16px 0 0; }
+  .stats div { display: grid; gap: 3px; padding-top: 8px; border-top: 2px solid var(--ink); }
+  .stats dt { font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--fade); }
+  .stats dd { margin: 0; font: 400 19px/1 var(--display); font-variant-numeric: tabular-nums; }
+  </style>
+  <section id="sheet" class="sheet" hidden aria-labelledby="sheet-title">
+    <header class="sheet-head">
+      <h2 id="sheet-title">Shops</h2>
+      <button class="icon-btn light" id="close-sheet" type="button" aria-label="Close">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </header>
+    <div id="sheet-body" class="sheet-body"></div>
+  </section>
+
+  <style>
+  #tabs {
+    position: absolute; left: 0; right: 0; bottom: 0; height: var(--tabs-h); padding-bottom: env(safe-area-inset-bottom);
+    display: flex; justify-content: center; background: var(--ink);
+  }
+  #tabs button {
+    flex: 1 1 0; max-width: calc(var(--hud-w) / 3); display: grid; place-content: center; justify-items: center; gap: 4px;
+    border: 0; background: none; color: #d8cdb6; font: 400 11.5px/1 var(--display); letter-spacing: .04em;
+  }
+  #tabs button[aria-pressed="true"] { color: var(--mustard); }
+  #toast {
+    position: absolute; left: 50%; bottom: calc(var(--tabs-h) + 16px); transform: translateX(-50%); max-width: min(86%, 420px);
+    padding: 10px 16px; border-radius: 12px; background: var(--ink); color: var(--paper); font-weight: 600; font-size: 15.5px; text-align: center;
+    opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 5;
+  }
+  #toast.show { opacity: 1; }
+  .modal { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; background: rgba(20, 30, 34, .6); z-index: 6; }
+  .modal[hidden] { display: none; }
+  .modal-card { width: min(100%, 360px); padding: 22px 20px 20px; border: 3px solid var(--ink); border-radius: 14px; background: var(--paper); box-shadow: 0 6px 0 var(--ink); text-align: center; }
+  .modal-card h2 { margin: 0; font: 400 21px/1.1 var(--display); text-wrap: balance; }
+  .modal-card p { margin: 10px 0 0; font-size: 16px; }
+  .modal-amount { font: 400 36px/1 var(--display); color: var(--pickle); margin: 14px 0 18px !important; font-variant-numeric: tabular-nums; }
+  #boot { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; background: #22333a; color: var(--paper); font: 400 18px/1.3 var(--display); text-align: center; z-index: 9; }
+  </style>
+  <nav id="tabs" aria-label="Menus">
+    <button type="button" data-sheet="shops" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9l1.5-5h15L21 9M5 11v9h14v-9M10 20v-5h4v5"/><path d="M3 9a3 3 0 0 0 6 0a3 3 0 0 0 6 0a3 3 0 0 0 6 0"/></svg><span>Shops</span>
+    </button>
+    <button type="button" data-sheet="upgrades" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 18V5M6 11l6-6 6 6M5 21h14"/></svg><span>Upgrades</span>
+    </button>
+    <button type="button" data-sheet="models" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10"/></svg><span>Models</span>
+    </button>
+  </nav>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+  <div id="modal" class="modal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <h2 id="modal-title"></h2>
+      <p id="modal-text"></p>
+      <p class="modal-amount" id="modal-amount"></p>
+      <button type="button" class="buy can big" id="modal-ok">Collect</button>
+    </div>
+  </div>
+  <input type="file" id="glb-file" class="visually-hidden" tabindex="-1" aria-hidden="true">
+  <div id="boot">Opening the hall…</div>
+</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
